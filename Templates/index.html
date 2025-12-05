@@ -1,0 +1,1841 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数据分析平台</title>
+
+    <!-- 修正库引入 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding: 10px;
+            color: #2c3e50;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: grid;
+            grid-template-rows: auto 1fr;
+            height: calc(100vh - 20px);
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c3e50, #34495e);
+            color: white;
+            padding: 25px 30px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0,0 L100,0 L100,100 Z" fill="rgba(255,255,255,0.05)"/></svg>');
+            background-size: cover;
+        }
+
+        .header h1 {
+            font-size: 2.8em !important;
+            margin-bottom: 10px !important;
+            font-weight: 300 !important;
+            position: relative !important;
+            color: white !important;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3) !important;
+        }
+
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+            position: relative;
+            max-width: 1000px;
+            margin: 0 auto;
+            line-height: 1.5;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1.2fr 1fr;
+            gap: 0;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        /* 左侧面板 - 输入区域 */
+        .left-panel {
+            background: #f8f9fa;
+            padding: 25px;
+            border-right: 1px solid #e9ecef;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            overflow-y: auto;
+        }
+
+        /* 中间面板 - 控制台和步骤报告 */
+        .center-panel {
+            background: white;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            border-right: 1px solid #e9ecef;
+            overflow-y: auto;
+        }
+
+        /* 右侧面板 - 报告显示 */
+        .right-panel {
+            background: white;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            overflow-y: auto;
+        }
+
+        .section {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border: 1px solid #e9ecef;
+        }
+
+        .section-title {
+            font-size: 1.3em;
+            color: #2c3e50;
+            margin-bottom: 15px;
+            font-weight: 600;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section-title::before {
+            content: '';
+            display: inline-block;
+            width: 6px;
+            height: 20px;
+            background: #3498db;
+            border-radius: 3px;
+        }
+
+        .upload-area {
+            border: 2px dashed #bdc3c7;
+            border-radius: 10px;
+            padding: 40px 20px;
+            text-align: center;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .upload-area:hover {
+            border-color: #3498db;
+            background: #e8f4fd;
+            transform: translateY(-2px);
+        }
+
+        .upload-area.dragover {
+            border-color: #3498db;
+            background: #d4edda;
+        }
+
+        .upload-icon {
+            font-size: 3em;
+            color: #7f8c8d;
+            margin-bottom: 15px;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .file-info {
+            margin-top: 15px;
+            padding: 15px;
+            background: #e8f4fd;
+            border-radius: 8px;
+            border-left: 4px solid #3498db;
+            font-size: 0.95em;
+        }
+
+        .query-input {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 1em;
+            resize: vertical;
+            min-height: 120px;
+            font-family: inherit;
+            transition: border-color 0.3s;
+        }
+
+        .query-input:focus {
+            outline: none;
+            border-color: #3498db;
+            box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(52, 152, 219, 0.4);
+        }
+
+        .btn:disabled {
+            background: #bdc3c7;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #27ae60, #219653);
+        }
+
+        .btn-secondary:hover {
+            box-shadow: 0 5px 15px rgba(39, 174, 96, 0.4);
+        }
+
+        .console {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 20px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            line-height: 1.4;
+            height: 300px;
+            overflow-x: auto;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.5);
+        }
+        .console::-webkit-scrollbar {
+            height: 8px; /* 控制水平滚动条的粗细 */
+            width: 8px; /* 这个属性控制垂直滚动条的粗细，通常也需要设置 */
+            background-color: #f1f1f1; /* 滚动条轨道背景色 */
+        }
+        .report-container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: 100%;
+        }
+
+        .step-reports {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 15px;
+            background: #f8f9fa;
+            max-height: 300px;
+        }
+
+        .final-report {
+            flex: 2;
+            overflow-y: auto;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 20px;
+            background: white;
+            min-height: 400px;
+        }
+
+        .status {
+            padding: 12px 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            text-align: center;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .status.ready {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.analyzing {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.complete {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .control-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .step-controls {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .step-report-item {
+            border-left: 4px solid #3498db;
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            background: white;
+            border-radius: 0 8px 8px 0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .step-report-item.complete {
+            border-left-color: #27ae60;
+        }
+
+        .step-report-item.error {
+            border-left-color: #e74c3c;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .stat-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #e9ecef;
+        }
+
+        .stat-value {
+            font-size: 1.8em;
+            font-weight: 700;
+            color: #2c3e50;
+            margin: 5px 0;
+        }
+
+        .stat-label {
+            font-size: 0.9em;
+            color: #7f8c8d;
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 1200px) {
+            .content {
+                grid-template-columns: 1fr 1fr;
+            }
+            
+            .center-panel {
+                border-right: none;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+            
+            .left-panel, .center-panel {
+                border-right: none;
+                border-bottom: 1px solid #e9ecef;
+            }
+            
+            .header h1 {
+                font-size: 2.2em;
+            }
+            
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* 滚动条样式 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+
+        /* 动画效果 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease forwards;
+        }
+
+        /* 标签样式 */
+        .tab-container {
+            display: flex;
+            border-bottom: 1px solid #e9ecef;
+            margin-bottom: 15px;
+        }
+
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s;
+        }
+
+        .tab.active {
+            border-bottom-color: #3498db;
+            color: #3498db;
+            font-weight: 600;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* 烟花效果 - 修复版 */
+        .firework {
+            position: fixed;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 1000;
+            animation: firework-explode 1.5s ease-out forwards;
+            box-shadow: 0 0 20px currentColor, 0 0 40px currentColor;
+        }
+
+        @keyframes firework-explode {
+            0% {
+                transform: translate(0, 0) scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: translate(var(--tx), var(--ty)) scale(1.5);
+                opacity: 0.8;
+            }
+            100% {
+                transform: translate(var(--tx), var(--ty)) scale(0);
+                opacity: 0;
+            }
+        }
+
+        /* 庆祝文字动画 - 修改为可点击且保持可见 */
+        .celebration-text {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            font-size: 3em;
+            font-weight: bold;
+            color: #ff6b6b;
+            text-shadow: 0 0 20px rgba(255, 107, 107, 0.8);
+            z-index: 1001;
+            animation: celebration-pop 2s ease-out forwards;
+            cursor: pointer; /* 添加指针样式 */
+            pointer-events: auto; /* 允许点击事件 */
+        }
+
+        @keyframes celebration-pop {
+            0% {
+                transform: translate(-50%, -50%) scale(0);
+                opacity: 0;
+            }
+            20% {
+                transform: translate(-50%, -50%) scale(1.2);
+                opacity: 1;
+            }
+            40% {
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 1; /* 保持完全可见，直到被点击 */
+            }
+        }
+
+        /* 报告出现动画 */
+        .report-appear {
+            animation: report-fade-in 1s ease-out forwards;
+        }
+
+        @keyframes report-fade-in {
+            0% {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 30px;">
+                <!-- 左侧：两个图标 -->
+ 
+                
+                <!-- 中间：标题 -->
+                <div style="flex: 1; display: flex; justify-content: center;">
+                    <h1 id="mainTitle" style="margin: 0; font-size: 2.2em; font-weight: 300; color: white; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+                        数据分析平台
+                    </h1>
+                </div>
+                
+                <!-- 右侧：透明度较高的按钮 -->
+                <div style="flex: 1; display: flex; justify-content: flex-end;">
+                    <button id="transparentBtn" style="
+                        background: rgba(52, 152, 219, 0.3);
+                        color: white;
+                        border: 1px solid rgba(255, 255, 255, 0.5);
+                        padding: 12px 24px;
+                        border-radius: 8px;
+                        font-size: 1em;
+                        cursor: pointer;
+                        font-weight: 600;
+                        transition: all 0.3s ease;
+                        backdrop-filter: blur(5px);
+                    ">
+                        📋 使用说明
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="content">
+            <!-- 左侧面板 - 输入区域 -->
+            <div class="left-panel">
+                <!-- 文件上传区域 -->
+                <div class="section">
+                    <div class="section-title">📁 上传数据文件</div>
+                    <div class="upload-area" id="uploadArea">
+                        <div class="upload-icon">📤</div>
+                        <p>点击或拖拽文件到此处上传</p>
+                        <p style="font-size: 0.9em; color: #7f8c8d; margin-top: 10px;">
+                            支持格式: .xlsx, .dta, .csv
+                        </p>
+                        <input type="file" id="fileInput" class="file-input" accept=".xlsx,.dta,.csv,">
+                    </div>
+                    <div id="fileInfo" class="file-info" style="display: none;"></div>
+                </div>
+
+                <!-- 分析查询区域 -->
+                <div class="section">
+                    <div class="section-title">🎯 分析需求</div>
+                    <textarea 
+                        id="queryInput" 
+                        class="query-input" 
+                        placeholder="请输入您的数据分析需求，可以输入多个指令，用换行或分号分隔，例如：
+1. 进行描述性统计分析
+2. 数据清洗与处理
+3. 根据分析结果建立统计模型"
+                        rows="6"
+                    >1. 进行描述性统计分析
+2. 数据清洗与处理
+3. 根据分析结果建立统计模型</textarea>
+                </div>
+
+                <!-- 控制按钮 -->
+                <div class="section">
+                    <div class="section-title">⚙️ 分析控制</div>
+                    <div class="control-buttons">
+                        <button id="analyzeBtn" class="btn" disabled>
+                            <span>🚀 开始智能分析</span>
+                        </button>
+                        <button id="autoBtn" class="btn btn-secondary" disabled>
+                            <span>🤖 自动执行所有步骤</span>
+                        </button>
+                        <button id="reanalyzeBtn" class="btn" style="background: linear-gradient(135deg, #e67e22, #d35400);" disabled>
+                            <span>🔄 重新分析</span>
+                        </button>
+                        <div class="step-controls" id="stepControls">
+                            <button id="continueBtn" class="btn btn-secondary">
+                                <span>✅ 继续执行下一步</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+
+                <!-- 状态显示 -->
+                <div id="statusArea"></div>
+
+            </div>
+
+            <!-- 中间面板 - 控制台和步骤报告 -->
+            <div class="center-panel">
+                <!-- 实时控制台输出 -->
+                <div class="section">
+                    <div class="section-title">📊 实时分析进度</div>
+                    <div id="consoleOutput" class="console">
+等待分析开始...
+                    </div>
+                </div>
+
+                <!-- 步骤报告区域 -->
+                <div class="section">
+                    <div class="section-title">📋 步骤执行记录</div>
+                    <div id="stepReports" class="step-reports">
+                        <p style="text-align: center; color: #7f8c8d; font-size: 0.9em; padding: 20px;">
+                            分步执行过程中，步骤记录将显示在这里
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧面板 - 报告显示 -->
+            <div class="right-panel">
+                <!-- 标签页导航 -->
+                <div class="tab-container">
+                    <div class="tab active" data-tab="final-report">最终报告</div>
+                    <div class="tab" data-tab="data-preview">数据预览</div>
+                </div>
+
+                <!-- 最终报告区域 -->
+                <div id="final-report" class="tab-content active">
+                    <div class="section-title">📄 最终分析报告</div>
+                    <div id="finalReport" class="final-report">
+                        <p style="text-align: center; color: #7f8c8d; margin-top: 50px;">
+                            分析完成后，最终报告将显示在这里
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 数据预览区域 -->
+                <div id="data-preview" class="tab-content">
+                    <div class="section-title">👀 数据预览</div>
+                    <div class="final-report">
+                        <p style="text-align: center; color: #7f8c8d; margin-top: 50px;">
+                            上传的数据预览将显示在这里
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 初始化变量
+        let socket = null;
+        let currentSessionId = null;
+        let isStepMode = false;
+        let isAutoMode = false;
+        let stepCount = 0;
+        let completedSteps = 0;
+
+        // DOM元素
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const queryInput = document.getElementById('queryInput');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const continueBtn = document.getElementById('continueBtn');
+        const autoBtn = document.getElementById('autoBtn');
+        const reanalyzeBtn = document.getElementById('reanalyzeBtn');
+        const stepControls = document.getElementById('stepControls');
+        const consoleOutput = document.getElementById('consoleOutput');
+        const stepReports = document.getElementById('stepReports');
+        const finalReport = document.getElementById('finalReport');
+        const statusArea = document.getElementById('statusArea');
+        const tabs = document.querySelectorAll('.tab');
+        const tabContents = document.querySelectorAll('.tab-content');
+
+        // 标签页切换
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                const tabId = tab.getAttribute('data-tab');
+                
+                // 移除所有active类
+                tabs.forEach(t => t.classList.remove('active'));
+                tabContents.forEach(tc => tc.classList.remove('active'));
+                
+                // 添加active类到当前标签
+                tab.classList.add('active');
+                document.getElementById(tabId).classList.add('active');
+            });
+        });
+
+        // 文件上传处理
+        uploadArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFileUpload(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFileUpload(e.target.files[0]);
+            }
+        });
+
+        // 处理文件上传
+        function handleFileUpload(file) {
+            // 验证文件类型
+            const validTypes = ['.xlsx', '.dta', '.csv', ''];
+            const fileExtension = '.' + file.name.split('.').pop().toLowerCase();
+            
+            if (!validTypes.includes(fileExtension)) {
+                showStatus('error', `不支持的文件格式: ${fileExtension}。请上传.xlsx, .dta, .csv或文件。`);
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            // 显示上传中状态
+            showStatus('analyzing', '📤 正在上传文件...');
+            analyzeBtn.disabled = true;
+
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    showStatus('error', `上传失败: ${data.error}`);
+                    return;
+                }
+
+                currentSessionId = data.session_id;
+                fileInfo.innerHTML = `
+                    <strong>📄 文件:</strong> ${data.filename}<br>
+                    <strong>🆔 会话ID:</strong> ${data.session_id}
+                `;
+                fileInfo.style.display = 'block';
+                
+                showStatus('ready', '✅ 文件上传成功，可以开始分析');
+                analyzeBtn.disabled = false;
+                autoBtn.disabled = false; // 启用自动执行按钮
+                reanalyzeBtn.disabled = false; // 启用重新分析按钮
+
+                // 显示数据预览
+                if (data.data_preview && !data.data_preview.error) {
+                    displayDataPreview(data.data_preview);
+                }
+
+                // 连接到WebSocket
+                connectWebSocket();
+            })
+            .catch(error => {
+                showStatus('error', `上传失败: ${error.message}`);
+            });
+        }
+
+        // 显示数据预览
+        function displayDataPreview(dataPreview) {
+            const dataPreviewContent = document.querySelector('#data-preview .final-report');
+            
+            let previewHTML = `
+                <h3>📊 数据预览</h3>
+                <p><strong>文件:</strong> ${dataPreview.filename}</p>
+                <p><strong>数据维度:</strong> ${dataPreview.shape[0]} 行 × ${dataPreview.shape[1]} 列</p>
+                
+                <h4>变量列表</h4>
+                <table style="width: 100%; border-collapse: collapse; margin: 10px 0;">
+                    <thead>
+                        <tr style="background-color: #f2f2f2;">
+                            <th style="border: 1px solid #ddd; padding: 8px;">变量名</th>
+                            <th style="border: 1px solid #ddd; padding: 8px;">数据类型</th>
+                            <th style="border: 1px solid #ddd; padding: 8px;">缺失值</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            
+            // 添加变量信息
+            dataPreview.columns.forEach((column, index) => {
+                const dtype = dataPreview.dtypes[column] || '未知';
+                const missing = dataPreview.missing_values[column] || 0;
+                previewHTML += `
+                    <tr>
+                        <td style="border: 1px solid #ddd; padding: 8px;">${column}</td>
+                        <td style="border: 1px solid #ddd; padding: 8px;">${dtype}</td>
+                        <td style="border: 1px solid #ddd; padding: 8px;">${missing}</td>
+                    </tr>
+                `;
+            });
+            
+            previewHTML += `
+                    </tbody>
+                </table>
+                
+                <h4>数据样本（前5行）</h4>
+                <table style="width: 100%; border-collapse: collapse; margin: 10px 0;">
+                    <thead>
+                        <tr style="background-color: #f2f2f2;">
+            `;
+            
+            // 添加表头
+            dataPreview.columns.forEach(column => {
+                previewHTML += `<th style="border: 1px solid #ddd; padding: 8px;">${column}</th>`;
+            });
+            
+            previewHTML += `
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            
+            // 添加数据样本
+            dataPreview.sample_data.forEach(row => {
+                previewHTML += `<tr>`;
+                dataPreview.columns.forEach(column => {
+                    const value = row[column] !== null && row[column] !== undefined ? row[column] : 'N/A';
+                    previewHTML += `<td style="border: 1px solid #ddd; padding: 8px;">${value}</td>`;
+                });
+                previewHTML += `</tr>`;
+            });
+            
+            previewHTML += `
+                    </tbody>
+                </table>
+                
+                <h4>基本统计信息</h4>
+            `;
+            
+            // 添加数值型变量统计
+            if (dataPreview.basic_stats.numeric) {
+                previewHTML += `<h5>数值型变量</h5>`;
+                Object.keys(dataPreview.basic_stats.numeric).forEach(column => {
+                    const stats = dataPreview.basic_stats.numeric[column];
+                    previewHTML += `
+                        <div style="margin: 10px 0; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                            <strong>${column}:</strong> 
+                            均值=${stats.mean?.toFixed(2) || 'N/A'}, 
+                            标准差=${stats.std?.toFixed(2) || 'N/A'}, 
+                            最小值=${stats.min?.toFixed(2) || 'N/A'}, 
+                            最大值=${stats.max?.toFixed(2) || 'N/A'}
+                        </div>
+                    `;
+                });
+            }
+            
+            // 添加分类变量统计
+            if (dataPreview.basic_stats.categorical) {
+                previewHTML += `<h5>分类变量</h5>`;
+                Object.keys(dataPreview.basic_stats.categorical).forEach(column => {
+                    const stats = dataPreview.basic_stats.categorical[column];
+                    previewHTML += `
+                        <div style="margin: 10px 0; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                            <strong>${column}:</strong> ${stats.unique_count} 个唯一值
+                        </div>
+                    `;
+                });
+            }
+            
+            dataPreviewContent.innerHTML = previewHTML;
+            
+            // 自动切换到数据预览标签页
+            const dataPreviewTab = document.querySelector('.tab[data-tab="data-preview"]');
+            if (dataPreviewTab) {
+                dataPreviewTab.click();
+            }
+        }
+
+        // 连接到WebSocket
+        function connectWebSocket() {
+            console.log('🔍 [FRONTEND] 开始连接WebSocket，会话ID:', currentSessionId);
+            
+            if (socket) {
+                console.log('🔍 [FRONTEND] 断开现有连接');
+                socket.disconnect();
+            }
+
+            console.log('🔍 [FRONTEND] 创建新的WebSocket连接');
+            socket = io({
+                query: {
+                    session_id: currentSessionId
+                }
+            });
+
+            socket.on('connect', () => {
+                console.log('✅ [FRONTEND] WebSocket连接成功');
+                console.log('🔍 [FRONTEND] 发送join_session事件，会话ID:', currentSessionId);
+                socket.emit('join_session', { session_id: currentSessionId });
+            });
+
+            socket.on('connect_error', (error) => {
+                console.log('❌ [FRONTEND] WebSocket连接错误:', error);
+            });
+
+            socket.on('disconnect', (reason) => {
+                console.log('⚠️ [FRONTEND] WebSocket断开连接，原因:', reason);
+            });
+
+            socket.on('console_output', (data) => {
+                console.log('🔍 [FRONTEND] 收到 console_output 事件:', data);
+                console.log('🔍 [FRONTEND] 当前会话ID:', currentSessionId, '事件会话ID:', data.session_id);
+                console.log('🔍 [FRONTEND] 事件文本长度:', data.text ? data.text.length : 0);
+                console.log('🔍 [FRONTEND] 事件文本前50字符:', data.text ? data.text.substring(0, 50) : '');
+                
+                if (data.session_id === currentSessionId) {
+                    console.log('🔍 [FRONTEND] 会话ID匹配，更新控制台输出');
+                    consoleOutput.textContent += data.text;
+                    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+                    console.log('🔍 [FRONTEND] 控制台输出已更新，当前长度:', consoleOutput.textContent.length);
+                } else {
+                    console.log('🔍 [FRONTEND] 会话ID不匹配，忽略事件');
+                }
+            });
+
+            socket.on('step_complete', (data) => {
+                if (data.session_id === currentSessionId) {
+                    console.log('收到 step_complete 事件:', data);
+                    showStatus('ready', `步骤 ${data.current_step+1}/${data.total_steps} 完成！准备执行下一步: ${data.next_step_description}`);
+                    analyzeBtn.disabled = true;
+                    autoBtn.disabled = true;
+                    reanalyzeBtn.disabled = false; // 确保重新分析按钮可用
+                    
+                    // 确保步骤控制按钮显示
+                    stepControls.style.display = 'flex';
+                    continueBtn.disabled = false;
+                    
+                    // 在步骤报告区域添加步骤记录
+                    const currentStepReport = `
+                        <div class="step-report-item fade-in">
+                            <h4 style="color: #27ae60; margin-bottom: 5px;">✅ 步骤 ${data.current_step+1}/${data.total_steps} 完成</h4>
+                            <p style="margin-bottom: 10px; font-size: 0.9em; color: #7f8c8d;"> 下一步：${data.next_step_description}</p>
+                            <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; font-size: 0.85em; border-left: 3px solid #27ae60;">
+                                <p>${data.result}</p>
+                            </div>
+                        </div>
+                    `;
+                    
+                    // 追加到步骤报告区域
+                    stepReports.innerHTML += currentStepReport;
+                    stepReports.scrollTop = stepReports.scrollHeight;
+                    
+                    // 滚动到步骤控制区域
+                    stepControls.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            });
+
+            socket.on('analysis_complete', (data) => {
+                console.log('🎉 收到 analysis_complete 事件:', data); // 调试
+                if (data.session_id === currentSessionId) {
+                    console.log('✅ 会话ID匹配，开始庆祝动画'); // 调试
+                    showStatus('complete', '✅ 分析完成！');
+                    analyzeBtn.disabled = false;
+                    autoBtn.disabled = false; // 恢复自动执行按钮
+                    reanalyzeBtn.disabled = false;
+                    reanalyzeBtn.style.display = 'block'; // 显示重新分析按钮
+                    stepControls.style.display = 'none';
+                    
+                    // 保持页面布局不变，只在最终报告区域显示结果
+                    if (data.report_html) {
+                        // 显示最终报告，保持原有布局
+                        finalReport.innerHTML = data.report_html;
+                    } else {
+                        finalReport.innerHTML = `
+                            <div style="padding: 20px; text-align: center;">
+                                <h3>分析结果</h3>
+                                <pre style="background: #f8f9fa; padding: 15px; border-radius: 5px; white-space: pre-wrap;">${data.result}</pre>
+                            </div>
+                        `;
+                    }
+                    
+                    // 显示分析详情（保持原有布局）
+                    if (data.analysis_details) {
+                        // 暂时注释掉未定义的函数调用
+                        // displayAnalysisDetails(data.analysis_details);
+                        console.log('分析详情数据:', data.analysis_details);
+                    }
+                    
+                    // 触发庆祝效果
+                    console.log('🎆 调用 celebrateAnalysisComplete()'); // 调试
+                    celebrateAnalysisComplete();
+                    
+                    // 确保页面布局保持不变
+                    console.log('分析完成，页面布局保持不变');
+                } else {
+                    console.log('❌ 会话ID不匹配，当前会话:', currentSessionId, '事件会话:', data.session_id);
+                }
+            });
+
+            socket.on('analysis_error', (data) => {
+                if (data.session_id === currentSessionId) {
+                    showStatus('error', `❌ 分析出错: ${data.error}`);
+                    analyzeBtn.disabled = false;
+                    autoBtn.disabled = false; // 恢复自动执行按钮
+                    reanalyzeBtn.disabled = false;
+                    reanalyzeBtn.style.display = 'block'; // 显示重新分析按钮
+                    stepControls.style.display = 'none';
+                }
+            });
+
+            socket.on('step_error', (data) => {
+                if (data.session_id === currentSessionId) {
+                    console.log('收到 step_error 事件:', data);
+                    showStatus('error', `❌ 步骤执行错误: ${data.error}`);
+                    analyzeBtn.disabled = false;
+                    autoBtn.disabled = false;
+                    reanalyzeBtn.disabled = false;
+                    stepControls.style.display = 'flex';
+                    continueBtn.disabled = false;
+                    
+                    // 在步骤报告区域添加错误记录
+                    const errorReport = `
+                        <div class="step-report-item error fade-in">
+                            <h4 style="color: #e74c3c; margin-bottom: 5px;">❌ 步骤 ${data.current_step+1}/${data.total_steps} 执行失败</h4>
+                            <p style="margin-bottom: 10px; font-size: 0.9em; color: #7f8c8d;">错误信息: ${data.error}</p>
+                            <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; font-size: 0.85em; border-left: 3px solid #e74c3c;">
+                                <p>请重新执行当前步骤</p>
+                            </div>
+                        </div>
+                    `;
+                    
+                    // 追加到步骤报告区域
+                    stepReports.innerHTML += errorReport;
+                    stepReports.scrollTop = stepReports.scrollHeight;
+                }
+            });
+        }
+
+        // 开始分析
+        analyzeBtn.addEventListener('click', () => {
+            if (!currentSessionId) {
+                showStatus('error', '请先上传文件');
+                return;
+            }
+
+            const query = queryInput.value.trim();
+            if (!query) {
+                showStatus('error', '请输入分析需求');
+                return;
+            }
+
+            // 检查是否有多指令
+            const queries = parseMultipleQueries(query);
+            if (queries.length > 1) {
+                // 多指令模式
+                isStepMode = true;
+                isAutoMode = false;
+                stepCount = queries.length;
+                showStatus('analyzing', `🔍 检测到 ${queries.length} 个分析指令，开始分步执行...`);
+            } else {
+                // 单指令模式
+                isStepMode = false;
+                isAutoMode = false;
+                stepCount = 1;
+                showStatus('analyzing', '🔍 AI正在分析数据...');
+            }
+
+            analyzeBtn.disabled = true;
+            autoBtn.disabled = true; // 禁用自动执行按钮
+            reanalyzeBtn.disabled = false; // 确保重新分析按钮可用
+            stepControls.style.display = 'none';
+            consoleOutput.textContent = '开始分析...\n';
+            completedSteps = 0;
+            
+            // 清空报告区域
+            stepReports.innerHTML = '<p style="text-align: center; color: #7f8c8d; font-size: 0.9em; padding: 20px;">分步执行过程中，步骤记录将显示在这里</p>';
+            finalReport.innerHTML = '<p style="text-align: center; color: #7f8c8d; margin-top: 50px;">分析完成后，最终报告将显示在这里</p>';
+
+            fetch('/analyze', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    session_id: currentSessionId,
+                    query: query,
+                    step_mode: isStepMode,
+                    auto_mode: isAutoMode
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    showStatus('error', `分析失败: ${data.error}`);
+                    analyzeBtn.disabled = false;
+                    autoBtn.disabled = false; // 恢复自动执行按钮
+                }
+            })
+            .catch(error => {
+                showStatus('error', `请求失败: ${error.message}`);
+                analyzeBtn.disabled = false;
+                autoBtn.disabled = false; // 恢复自动执行按钮
+            });
+        });
+
+        // 继续执行下一步
+        continueBtn.addEventListener('click', () => {
+            if (!currentSessionId) {
+                showStatus('error', '请先上传文件');
+                return;
+            }
+
+            showStatus('analyzing', '🔍 继续执行下一步...');
+            continueBtn.disabled = true;
+            autoBtn.disabled = true;
+
+            fetch('/continue_analysis', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    session_id: currentSessionId
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    showStatus('error', `继续执行失败: ${data.error}`);
+                    continueBtn.disabled = false;
+                    autoBtn.disabled = false;
+                }
+            })
+            .catch(error => {
+                showStatus('error', `请求失败: ${error.message}`);
+                continueBtn.disabled = false;
+                autoBtn.disabled = false;
+            });
+        });
+
+        // 自动执行所有步骤
+        autoBtn.addEventListener('click', () => {
+            if (!currentSessionId) {
+                showStatus('error', '请先上传文件');
+                return;
+            }
+
+            const query = queryInput.value.trim();
+            if (!query) {
+                showStatus('error', '请输入分析需求');
+                return;
+            }
+
+            isAutoMode = true;
+            showStatus('analyzing', '🤖 自动执行所有步骤...');
+            analyzeBtn.disabled = true;
+            autoBtn.disabled = true; // 禁用自动执行按钮
+            stepControls.style.display = 'none';
+            consoleOutput.textContent = '开始自动执行所有步骤...\n';
+
+            fetch('/analyze', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    session_id: currentSessionId,
+                    query: query,
+                    step_mode: true,
+                    auto_mode: true
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    showStatus('error', `自动执行失败: ${data.error}`);
+                    analyzeBtn.disabled = false;
+                    autoBtn.disabled = false; // 恢复自动执行按钮
+                }
+            })
+            .catch(error => {
+                showStatus('error', `请求失败: ${error.message}`);
+                analyzeBtn.disabled = false;
+                autoBtn.disabled = false; // 恢复自动执行按钮
+            });
+        });
+
+        // 重新分析
+        reanalyzeBtn.addEventListener('click', () => {
+            if (!currentSessionId) {
+                showStatus('error', '请先上传文件');
+                return;
+            }
+
+            const query = queryInput.value.trim();
+            if (!query) {
+                showStatus('error', '请输入分析需求');
+                return;
+            }
+
+            // 检查是否有多指令
+            const queries = parseMultipleQueries(query);
+            if (queries.length > 1) {
+                // 多指令模式
+                isStepMode = true;
+                isAutoMode = false;
+                stepCount = queries.length;
+                showStatus('analyzing', `🔄 重新分析 - 检测到 ${queries.length} 个分析指令，开始分步执行...`);
+            } else {
+                // 单指令模式
+                isStepMode = false;
+                isAutoMode = false;
+                stepCount = 1;
+                showStatus('analyzing', '🔄 重新分析 - AI正在分析数据...');
+            }
+
+            analyzeBtn.disabled = true;
+            autoBtn.disabled = true;
+            reanalyzeBtn.disabled = true;
+            stepControls.style.display = 'none';
+            consoleOutput.textContent = '开始重新分析...\n';
+            completedSteps = 0;
+            
+            // 清空报告区域
+            stepReports.innerHTML = '<p style="text-align: center; color: #7f8c8d; font-size: 0.9em; padding: 20px;">分步执行过程中，步骤记录将显示在这里</p>';
+            finalReport.innerHTML = '<p style="text-align: center; color: #7f8c8d; margin-top: 50px;">分析完成后，最终报告将显示在这里</p>';
+
+            fetch('/reanalyze', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    session_id: currentSessionId,
+                    query: query,
+                    step_mode: isStepMode,
+                    auto_mode: isAutoMode
+                })
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`HTTP错误: ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.error) {
+                    showStatus('error', `重新分析失败: ${data.error}`);
+                    analyzeBtn.disabled = false;
+                    autoBtn.disabled = false;
+                    reanalyzeBtn.disabled = false;
+                }
+                // 如果成功，按钮状态将在analysis_complete或analysis_error事件中处理
+            })
+            .catch(error => {
+                showStatus('error', `请求失败: ${error.message}`);
+                analyzeBtn.disabled = false;
+                autoBtn.disabled = false;
+                reanalyzeBtn.disabled = false;
+            });
+        });
+
+        // 解析多指令
+        function parseMultipleQueries(query) {
+            const lines = query.split('\n');
+            const queries = [];
+            
+            for (let line of lines) {
+                line = line.trim();
+                if (!line) continue;
+                
+                const subQueries = line.split(';');
+                for (let subQuery of subQueries) {
+                    subQuery = subQuery.trim();
+                    if (subQuery && subQuery.length > 0) {
+                        // 移除开头的数字和点
+                        const cleanedQuery = subQuery.replace(/^\d+\.\s*/, '');
+                        if (cleanedQuery) {
+                            queries.push(cleanedQuery);
+                        }
+                    }
+                }
+            }
+            
+            return queries;
+        }
+
+        // 显示状态信息
+        function showStatus(type, message) {
+            statusArea.innerHTML = `
+                <div class="status ${type} fade-in">
+                    <span>${getStatusEmoji(type)}</span>
+                    ${message}
+                </div>
+            `;
+        }
+
+        // 获取状态表情
+        function getStatusEmoji(type) {
+            const emojis = {
+                'ready': '✅',
+                'analyzing': '🔍',
+                'error': '❌',
+                'complete': '🎉'
+            };
+            return emojis[type] || 'ℹ️';
+        }
+
+        // 烟花效果函数 - 增强版
+        function createFireworks() {
+            const colors = ['#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4', '#feca57', '#ff9ff3', '#54a0ff', '#5f27cd'];
+            
+            console.log('创建烟花，数量: 200'); // 调试日志
+            
+            // 创建烟花，确保在可视区域内
+            for (let i = 0; i < 200; i++) {
+                setTimeout(() => {
+                    // 确保烟花在可视区域内
+                    const x = 100 + Math.random() * (window.innerWidth - 200);
+                    const y = 100 + Math.random() * (window.innerHeight - 200);
+                    
+                    createFireworkGroup(x, y, colors[Math.floor(Math.random() * colors.length)]);
+                }, i * 40);
+            }
+        }
+
+        // 创建单个烟花组（多个粒子）
+        function createFireworkGroup(x, y, color) {
+            const particleCount = 15 + Math.floor(Math.random() * 10);
+            
+            for (let i = 0; i < particleCount; i++) {
+                const firework = document.createElement('div');
+                firework.className = 'firework';
+                
+                // 设置颜色和发光效果
+                firework.style.backgroundColor = color;
+                firework.style.color = color;
+                
+                // 设置位置
+                firework.style.left = x + 'px';
+                firework.style.top = y + 'px';
+                
+                // 随机方向
+                const angle = (i / particleCount) * Math.PI * 2;
+                const distance = 100 + Math.random() * 150;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                firework.style.setProperty('--tx', tx + 'px');
+                firework.style.setProperty('--ty', ty + 'px');
+                
+                // 随机大小
+                const size = 4 + Math.random() * 6;
+                firework.style.width = size + 'px';
+                firework.style.height = size + 'px';
+                
+                document.body.appendChild(firework);
+                
+                // 动画结束后移除元素
+                setTimeout(() => {
+                    if (firework.parentNode) {
+                        firework.parentNode.removeChild(firework);
+                    }
+                }, 1500);
+            }
+        }
+
+        // 庆祝文字函数 - 修改为需要点击才消退
+        function showCelebrationText() {
+            const celebration = document.createElement('div');
+            celebration.className = 'celebration-text';
+            celebration.textContent = '🎉 分析报告出来啦！';
+            celebration.style.cursor = 'pointer'; // 添加指针样式
+            celebration.style.zIndex = '1002'; // 提高z-index确保在最上层
+            
+            document.body.appendChild(celebration);
+            
+            // 不再自动移除，需要用户点击
+            // 但为了安全起见，添加一个长时间后自动移除的备用机制（120秒/2分钟）
+            const autoRemoveTimeout = setTimeout(() => {
+                if (celebration.parentNode) {
+                    celebration.parentNode.removeChild(celebration);
+                }
+                
+                // 移除提示文字（如果存在）
+                const hint = document.querySelector('[data-celebration-hint]');
+                if (hint && hint.parentNode) {
+                    hint.parentNode.removeChild(hint);
+                }
+            }, 120000); // 120秒/2分钟后自动移除
+            
+            // 返回庆祝元素，供外部访问
+            return {
+                element: celebration,
+                autoRemoveTimeout: autoRemoveTimeout
+            };
+        }
+
+        // 报告出现动画
+        function animateReportAppearance() {
+            const finalReportElement = document.getElementById('finalReport');
+            finalReportElement.classList.add('report-appear');
+            
+            // 添加报告标题动画
+            const reportTitle = document.querySelector('#final-report .section-title');
+            if (reportTitle) {
+                reportTitle.style.animation = 'fadeIn 1s ease-out forwards';
+            }
+        }
+
+        // 分析完成时的庆祝效果 - 修改为需要用户点击才消退
+        function celebrateAnalysisComplete() {
+            console.log('开始庆祝动画'); // 调试日志
+            
+            // 存储所有烟花元素和定时器的数组
+            let allFireworks = [];
+            let allFireworkTimeouts = [];
+            
+            // 修改创建烟花的函数，确保正确收集元素和定时器
+            function createFireworkGroupWithCollection(x, y, color) {
+                const particleCount = 15 + Math.floor(Math.random() * 10);
+                const groupFireworks = [];
+                
+                for (let i = 0; i < particleCount; i++) {
+                    const firework = document.createElement('div');
+                    firework.className = 'firework';
+                    
+                    // 设置样式
+                    firework.style.backgroundColor = color;
+                    firework.style.color = color;
+                    firework.style.left = x + 'px';
+                    firework.style.top = y + 'px';
+                    
+                    // 随机方向参数
+                    const angle = (i / particleCount) * Math.PI * 2;
+                    const distance = 100 + Math.random() * 150;
+                    const tx = Math.cos(angle) * distance;
+                    const ty = Math.sin(angle) * distance;
+                    
+                    firework.style.setProperty('--tx', tx + 'px');
+                    firework.style.setProperty('--ty', ty + 'px');
+                    
+                    const size = 4 + Math.random() * 6;
+                    firework.style.width = size + 'px';
+                    firework.style.height = size + 'px';
+                    
+                    document.body.appendChild(firework);
+                    groupFireworks.push(firework);
+                    allFireworks.push(firework); // 添加到主数组
+                    
+                    // 动画结束后自动移除的定时器
+                    const removeTimeout = setTimeout(() => {
+                        if (firework.parentNode) {
+                            firework.parentNode.removeChild(firework);
+                            // 从数组中移除
+                            const index = allFireworks.indexOf(firework);
+                            if (index > -1) {
+                                allFireworks.splice(index, 1);
+                            }
+                        }
+                    }, 1500);
+                    
+                    // 存储定时器ID以便后续清除
+                    allFireworkTimeouts.push(removeTimeout);
+                }
+                return groupFireworks;
+            }
+            
+            // 创建烟花效果
+            function createFireworksWithCollection() {
+                const colors = ['#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4', '#feca57', '#ff9ff3', '#54a0ff', '#5f27cd'];
+                
+                console.log('创建烟花，数量: 200'); // 调试日志
+                
+                // 创建200个烟花，间隔40毫秒
+                for (let i = 0; i < 200; i++) {
+                    const timeoutId = setTimeout(() => {
+                        const x = 100 + Math.random() * (window.innerWidth - 200);
+                        const y = 100 + Math.random() * (window.innerHeight - 200);
+                        const color = colors[Math.floor(Math.random() * colors.length)];
+                        
+                        createFireworkGroupWithCollection(x, y, color);
+                    }, i * 40);
+                    
+                    allFireworkTimeouts.push(timeoutId);
+                }
+            }
+            
+            // 清除所有烟花效果
+            function clearAllFireworks() {
+                console.log('清除所有烟花效果');
+                console.log('当前烟花数量:', allFireworks.length);
+                console.log('当前定时器数量:', allFireworkTimeouts.length);
+                
+                // 1. 清除所有定时器
+                allFireworkTimeouts.forEach(timeoutId => {
+                    clearTimeout(timeoutId);
+                });
+                allFireworkTimeouts = [];
+                
+                // 2. 立即移除所有烟花元素（不等待动画完成）
+                allFireworks.forEach(firework => {
+                    // 停止CSS动画
+                    firework.style.animation = 'none';
+                    firework.style.opacity = '0';
+                    firework.style.visibility = 'hidden';
+                    
+                    // 立即移除DOM元素
+                    if (firework.parentNode) {
+                        firework.parentNode.removeChild(firework);
+                    }
+                });
+                allFireworks = [];
+                
+                console.log('烟花效果已清除');
+            }
+            
+            // 显示庆祝文字（修复点击事件）
+            const celebrationResult = showCelebrationText();
+            const celebrationElement = celebrationResult.element;
+            
+            // 修复点击事件处理 - 添加0.3秒消散动画
+            celebrationElement.addEventListener('click', function(event) {
+                // 阻止事件冒泡
+                event.stopPropagation();
+                event.preventDefault();
+                
+                console.log('点击庆祝文字，开始0.3秒消散动画');
+                
+                // 添加0.3秒淡出动画
+                celebrationElement.style.transition = 'all 0.3s ease';
+                celebrationElement.style.opacity = '0';
+                celebrationElement.style.transform = 'translate(-50%, -50%) scale(0.5)';
+                
+                // 0.3秒后移除元素
+                setTimeout(() => {
+                    // 立即清除所有烟花效果
+                    clearAllFireworks();
+                    
+                    // 移除庆祝文字
+                    if (celebrationElement.parentNode) {
+                        celebrationElement.parentNode.removeChild(celebrationElement);
+                    }
+                    
+                    // 移除提示文字
+                    const hint = document.querySelector('[data-celebration-hint]');
+                    if (hint && hint.parentNode) {
+                        hint.parentNode.removeChild(hint);
+                    }
+                    
+                    // 清除自动移除的定时器
+                    clearTimeout(celebrationResult.autoRemoveTimeout);
+                }, 300);
+            });
+            
+            // 延迟开始烟花效果
+            setTimeout(() => {
+                createFireworksWithCollection();
+            }, 300);
+            
+            // 报告动画
+            setTimeout(() => {
+                animateReportAppearance();
+            }, 800);
+            
+            // 切换到最后报告标签页
+            const finalReportTab = document.querySelector('.tab[data-tab="final-report"]');
+            if (finalReportTab) {
+                finalReportTab.click();
+            }
+            
+            // 添加提示信息，告诉用户点击庆祝文字可以关闭
+            setTimeout(() => {
+                const celebrationElement = document.querySelector('.celebration-text');
+                if (celebrationElement) {
+                    // 添加提示文本
+                    const hint = document.createElement('div');
+                    hint.textContent = '点击此处关闭庆祝效果';
+                    hint.style.position = 'fixed';
+                    hint.style.top = 'calc(50% + 60px)';
+                    hint.style.left = '50%';
+                    hint.style.transform = 'translate(-50%, -50%)';
+                    hint.style.color = '#fff';
+                    hint.style.fontSize = '1.2em';
+                    hint.style.textShadow = '0 0 10px rgba(0,0,0,0.8)';
+                    hint.style.zIndex = '1002';
+                    hint.style.pointerEvents = 'none'; // 不干扰点击
+                    hint.style.opacity = '0.8';
+                    hint.style.fontWeight = 'bold';
+                    hint.setAttribute('data-celebration-hint', 'true');
+                    document.body.appendChild(hint);
+                    
+                    // 点击庆祝文字时也移除提示
+                    celebrationElement.addEventListener('click', function(event) {
+                        event.stopPropagation();
+                        event.preventDefault();
+                        if (hint.parentNode) {
+                            hint.parentNode.removeChild(hint);
+                        }
+                    });
+                    
+                    // 10秒后自动移除提示
+                    setTimeout(() => {
+                        if (hint.parentNode) {
+                            hint.parentNode.removeChild(hint);
+                        }
+                    }, 10000); // 10秒后移除提示
+                }
+            }, 1000);
+        }
+
+        // 高级功能按钮弹窗
+        const transparentBtn = document.getElementById('transparentBtn');
+        const advancedModal = document.createElement('div');
+        advancedModal.id = 'advancedModal';
+        advancedModal.style.cssText = `
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+        `;
+        
+        advancedModal.innerHTML = `
+            <div style="
+                background: white;
+                border-radius: 12px;
+                padding: 30px;
+                max-width: 600px;
+                width: 90%;
+                max-height: 80vh;
+                box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+                position: relative;
+                display: flex;
+                flex-direction: column;
+            ">
+                <button id="closeAdvancedModal" style="
+                    position: absolute;
+                    top: 15px;
+                    right: 15px;
+                    background: #e74c3c;
+                    color: white;
+                    border: none;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 50%;
+                    font-size: 1.2em;
+                    cursor: pointer;
+                    display: flex;
+                    justify-content: center;
+                    align-items: center;
+                    z-index: 10;
+                ">
+                    ×
+                </button>
+                <h2 style="color: #2c3e50; margin-bottom: 20px; border-bottom: 2px solid #3498db; padding-bottom: 10px;">
+                    📋 使用说明
+                </h2>
+                <div style="
+                    overflow-y: auto;
+                    padding-right: 10px;
+                    flex: 1;
+                    line-height: 1.6;
+                ">
+                    <h3 style="color: #3498db; margin-top: 20px;">1. 项目介绍以及原理</h3>
+                    
+                    
+                    <h3 style="color: #3498db; margin-top: 20px;">2. 使用方法</h3>
+                    <ul style="margin-left: 20px;">
+                        <li><strong>上传文件</strong>：支持.xlsx, .dta, .csv格式。点击或拖拽文件到上传区域。</li>
+                        <li><strong>分析需求怎么写</strong>：在"分析需求"文本框中输入您的分析需求。可以输入多个指令，用换行分隔。例如：
+                            <ul style="margin-left: 20px; margin-top: 5px;">
+                                <li>1. 进行描述性统计分析</li>
+                                <li>2. 数据清洗与处理</li>
+                                <li>3. 根据分析结果建立统计模型</li>
+                            </ul>
+                        </li>
+                        <li><strong>分析控制怎么做</strong>：
+                            <ul style="margin-left: 20px; margin-top: 5px;">
+                                <li><strong>🚀 开始智能分析</strong>：执行单步分析</li>
+                                <li><strong>🤖 自动执行所有步骤</strong>：自动执行所有分析步骤</li>
+                                <li><strong>🔄 重新分析</strong>：重新开始分析过程</li>
+                                <li><strong>✅ 继续执行下一步</strong>：分步模式下继续执行下一步</li>
+                            </ul>
+                            <p style="margin-left: 20px; margin-top: 5px; font-size: 0.9em; color: #666;">
+                                <em>当您的分析需求执行单步完成并结束，稍等片刻，这时会生成最终分析报告，生成完成之后网页会有提示</em>
+                            </p>
+                        </li>
+                        <li><strong>需要遵循的规范</strong>：
+                            <ul style="margin-left: 20px; margin-top: 5px;">
+                                <li>确保数据文件格式正确，无损坏</li>
+                                <li>分析需求描述清晰明确</li>
+                                <li>文件大小不超过100MB</li>
+                                <li>支持中英文分析需求</li>
+                            </ul>
+                        </li>
+                    </ul>
+                    
+                    <h3 style="color: #3498db; margin-top: 20px;">3. 效果显示</h3>
+                    <ul style="margin-left: 20px;">
+                        <li><strong>👀 数据预览</strong>：上传文件后自动显示，展示数据维度、变量列表、数据样本和基本统计信息。</li>
+                        <li><strong>📊 实时分析进度</strong>：分析过程中实时显示，展示AI分析步骤和进度。</li>
+                        <li><strong>📋 步骤执行记录</strong>：分步执行时显示，记录每个步骤的执行结果和状态。</li>
+                        <li><strong>📄 最终分析报告</strong>：分析完成后显示，包含完整的分析结果、统计图表和结论。</li>
+                    </ul>
+                    
+                    <h3 style="color: #3498db; margin-top: 20px;">4. 生成的文件有哪些，在哪里</h3>
+                    <ul style="margin-left: 20px;">
+                        <li><strong>分析过程中生成的文件</strong>：
+                            <ul style="margin-left: 20px; margin-top: 5px;">
+                                <li><strong>📊 数据文件</strong>：位于 <code>matlab-mcp-folder/当前会话ID/</code> 目录下</li>
+                                <li><strong>📝 matlab脚本文件</strong>：位于 <code>matlab-mcp-folder/当前会话ID/matlab-mcp-dofile/</code> 目录下</li>
+                                <li><strong>📋 日志文件（执行产生的log文件）</strong>：位于 <code>matlab-mcp-folder/当前会话ID/matlab-mcp-log/</code> 目录下</li>
+                                <li><strong>📄 结果文件（分析产生的Markdown文件和生成的图片）</strong>：位于 <code>matlab-mcp-folder/当前会话ID/matlab-mcp-result/</code> 目录下</li>
+                                <li><strong>📁 临时文件（一般是处理数据的数据文件）</strong>：位于 <code>matlab-mcp-folder/当前会话ID/matlab-mcp-tmp/</code> 目录下</li>
+                            </ul>
+                        </li>
+                    </ul>
+                    
+                    <h3 style="color: #3498db; margin-top: 20px;">5. 项目不能做到什么，要注意什么</h3>
+                    <ul style="margin-left: 20px;">
+                        <li><strong>不能做到的</strong>：
+                            <ul style="margin-left: 20px; margin-top: 5px;">
+                                <li>❌ 不支持实时数据流分析</li>
+                                <li>❌ 不支持一次会话途中需求变更，请您在使用时预先设计好分析需求</li>
+                                <li>❌ 不支持一次处理多个文件，这也是处于API调用的考量</li>
+                                <li>❌ 不支持非结构化数据（如图片、音频）</li>
+                                <li>❌ 不支持离线分析（需要网络连接）</li>
+                            </ul>
+                        </li>
+                        <li><strong>需要注意的</strong>：
+                            <ul style="margin-left: 20px; margin-top: 5px;">
+                                <li>⚠️ 确保数据隐私，不要上传敏感个人信息</li>
+                                <li>⚠️ 复杂分析可能需要较长时间</li>
+                                <li>⚠️ 保持网络连接稳定，避免分析中断</li>
+                                <li>⚠️ 分析结果仅供参考，重要决策需人工复核</li>
+                                <li>⚠️ 建议定期清理不需要的会话数据</li>
+                            </ul>
+                        </li>
+                    </ul>
+                    
+                    <div style="margin-top: 30px; padding: 20px; background: #f8f9fa; border-radius: 8px; border-left: 4px solid #3498db;">
+                        <p><strong>💡 提示：</strong> 分析过程中请勿关闭浏览器窗口。</p>
+                        <p><strong>📁 文件位置：</strong> 所有生成的文件都保存在 <code>matlab-mcp-folder/</code> 目录下的对应会话文件夹中。</p>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(advancedModal);
+        
+        // 显示弹窗
+        transparentBtn.addEventListener('click', () => {
+            advancedModal.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+        });
+        
+        // 关闭弹窗
+        const closeAdvancedModal = document.getElementById('closeAdvancedModal');
+        closeAdvancedModal.addEventListener('click', () => {
+            advancedModal.style.display = 'none';
+            document.body.style.overflow = 'auto';
+        });
+        
+        // 点击弹窗外部关闭
+        advancedModal.addEventListener('click', (e) => {
+            if (e.target === advancedModal) {
+                advancedModal.style.display = 'none';
+                document.body.style.overflow = 'auto';
+            }
+        });
+        
+        // 按ESC键关闭弹窗
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && advancedModal.style.display === 'flex') {
+                advancedModal.style.display = 'none';
+                document.body.style.overflow = 'auto';
+            }
+        });
+
+        // 初始化
+        consoleOutput.textContent = '等待文件上传...\n';
+        showStatus('ready', '📤 请上传数据文件开始分析');
+        stepControls.style.display = 'none';
+    </script>
+</body>
+</html>
